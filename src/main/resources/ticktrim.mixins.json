@@ -1,0 +1,19 @@
+{
+  "required": true,
+  "minVersion": "0.8.7",
+  "package": "io.github.dwwlsm.ticktrim.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "plugin": "io.github.dwwlsm.ticktrim.mixin.TickTrimMixinPlugin",
+  "mixins": [
+    "server.LivingEntityDabMixin"
+  ],
+  "client": [
+    "client.ParticleLightCacheMixin",
+    "client.TerrainParticleLightCacheMixin",
+    "client.iris.SheepFurLayerShadowMixin",
+    "client.iris.EntityRenderDispatcherShadowMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
