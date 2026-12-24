@@ -13,6 +13,7 @@ public final class TickTrimConfig {
     private static final ModConfigSpec.BooleanValue DAB_THROTTLE_DISTANT_HOSTILES;
     private static final ModConfigSpec.BooleanValue DAB_THROTTLE_DISTANT_VILLAGERS;
     private static final ModConfigSpec.BooleanValue DAB_EXCLUDE_SABLE_SUBLEVELS;
+    private static final ModConfigSpec.BooleanValue ENABLE_ASYNC_ENTITY_SEPARATION;
     private static final ModConfigSpec.BooleanValue DEBUG_LOG;
 
     // Hot-path volatile cache (avoids NightConfig lookups per entity tick)
@@ -26,6 +27,7 @@ public final class TickTrimConfig {
     private static volatile boolean throttleDistantHostiles = false;
     private static volatile boolean throttleDistantVillagers = false;
     private static volatile boolean excludeSableSublevels = true;
+    private static volatile boolean enableAsyncEntitySeparation = false;
     private static volatile boolean debugLog = false;
 
     static {
@@ -68,6 +70,15 @@ public final class TickTrimConfig {
 
         builder.pop();
 
+        builder.comment("Feature 4 (Phase 2 Experimental): Lock-Free Async Snapshot Entity Separation (LivingEntity.pushEntities)")
+                .push("async_separation");
+
+        ENABLE_ASYNC_ENTITY_SEPARATION = builder
+                .comment("Enable 1-tick-delayed off-thread Uniform Grid entity separation for pushable mobs (default false until soak-verified on your pack). When false, zero worker threads or snapshot buffers are created.")
+                .define("enable_async_entity_separation", false);
+
+        builder.pop();
+
         builder.push("diagnostics");
         DEBUG_LOG = builder
                 .comment("Enable verbose diagnostic logging for config reloads and optional compat bridges.")
@@ -93,6 +104,7 @@ public final class TickTrimConfig {
         throttleDistantHostiles = DAB_THROTTLE_DISTANT_HOSTILES.get();
         throttleDistantVillagers = DAB_THROTTLE_DISTANT_VILLAGERS.get();
         excludeSableSublevels = DAB_EXCLUDE_SABLE_SUBLEVELS.get();
+        enableAsyncEntitySeparation = ENABLE_ASYNC_ENTITY_SEPARATION.get();
         debugLog = DEBUG_LOG.get();
     }
 
@@ -134,6 +146,10 @@ public final class TickTrimConfig {
 
     public static boolean excludeSableSublevels() {
         return excludeSableSublevels;
+    }
+
+    public static boolean enableAsyncEntitySeparation() {
+        return enableAsyncEntitySeparation;
     }
 
     public static boolean debugLog() {

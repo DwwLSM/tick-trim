@@ -54,8 +54,20 @@ public final class TickTrimCommand {
         ));
         sb.append(String.format(
                 Locale.ROOT,
-                "  DAB Counters: skips=%d (%.1f%%), throttledRuns=%d, nearFullRate=%d, excluded=%d",
+                "  DAB Counters: skips=%d (%.1f%%), throttledRuns=%d, nearFullRate=%d, excluded=%d\n",
                 skips, skipPct, throttledRuns, fullRate, excluded
+        ));
+        sb.append(String.format(
+                Locale.ROOT,
+                "  Async Separation: enabled=%s | applied=%d, fallback=%d, notReady=%d, snaps=%d (last=%d), avgSnap=%.1fus, avgWorker=%.1fus",
+                TickTrimConfig.enableAsyncEntitySeparation(),
+                TickTrimStats.asyncSepApplied(),
+                TickTrimStats.asyncSepVanillaFallback(),
+                TickTrimStats.asyncSepNotReady(),
+                TickTrimStats.asyncSepSnapshots(),
+                TickTrimStats.asyncSepLastSnapCount(),
+                TickTrimStats.asyncSepAvgSnapUs(),
+                TickTrimStats.asyncSepAvgWorkerUs()
         ));
 
         if (FMLEnvironment.dist.isClient()) {

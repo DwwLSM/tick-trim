@@ -5,7 +5,9 @@
   "compatibilityLevel": "JAVA_21",
   "plugin": "io.github.dwwlsm.ticktrim.mixin.TickTrimMixinPlugin",
   "mixins": [
-    "server.LivingEntityDabMixin"
+    "server.LivingEntityDabMixin",
+    "server.LivingEntityPushMixin",
+    "server.ServerLevelAccessor"
   ],
   "client": [
     "client.ParticleLightCacheMixin",

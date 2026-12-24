@@ -4,6 +4,7 @@ import io.github.dwwlsm.ticktrim.compat.SableCompatBridge;
 import io.github.dwwlsm.ticktrim.config.TickTrimConfig;
 import io.github.dwwlsm.ticktrim.diagnostics.TickTrimCommand;
 import io.github.dwwlsm.ticktrim.mixin.TickTrimMixinPlugin;
+import io.github.dwwlsm.ticktrim.separation.AsyncSeparationManager;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
@@ -18,7 +19,7 @@ import org.slf4j.LoggerFactory;
 @Mod(TickTrimMod.MOD_ID)
 public final class TickTrimMod {
     public static final String MOD_ID = "ticktrim";
-    public static final String VERSION = "0.1.0";
+    public static final String VERSION = "0.2.0";
     public static final Logger LOGGER = LoggerFactory.getLogger("TickTrim");
 
     public TickTrimMod(IEventBus modEventBus, ModContainer modContainer) {
@@ -27,6 +28,10 @@ public final class TickTrimMod {
         modEventBus.addListener(this::onCommonConfigReloading);
 
         NeoForge.EVENT_BUS.addListener(TickTrimCommand::onRegisterCommands);
+        NeoForge.EVENT_BUS.addListener(AsyncSeparationManager::onLevelTickPre);
+        NeoForge.EVENT_BUS.addListener(AsyncSeparationManager::onLevelTickPost);
+        NeoForge.EVENT_BUS.addListener(AsyncSeparationManager::onLevelUnload);
+        NeoForge.EVENT_BUS.addListener(AsyncSeparationManager::onServerStopping);
 
         SableCompatBridge.init(ModList.get().isLoaded("sable"));
 

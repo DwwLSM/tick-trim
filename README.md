@@ -1,12 +1,12 @@
 # TickTrim (`ticktrim`)
 
-A lightweight, **universal NeoForge 1.21.1** (`21.1.268+`) server and client tick optimizer focused on trimming wasted per-tick entity AI work, shader shadow-pass overhead, and redundant particle light lookups — with **zero save modifications**, **zero worldgen changes**, and **zero required dependencies**.
+A lightweight, **universal NeoForge 1.21.1** (`21.1.268+`) server and client tick optimizer focused on trimming wasted per-tick entity AI work, synchronous entity-separation queries, shader shadow-pass overhead, and redundant particle light lookups — with **zero save modifications**, **zero worldgen changes**, and **zero required dependencies**.
 
 Works out of the box on **vanilla NeoForge 1.21.1 worlds** as well as heavy modpacks (with optional Iris and Sable integration gated cleanly via `IMixinConfigPlugin` / soft bridges).
 
 ---
 
-## Features (`v0.1.0`)
+## Features (`v0.2.0`)
 
 ### 1. Server: Distance-Based Passive Mob Throttling (DAB)
 Distant livestock and ambient mobs routinely consume a large share of server MSPT running `aiStep()` (`serverAiStep`, `travel`, `pushEntities`) even when 50–120+ blocks away from every player.
@@ -26,14 +26,27 @@ Distant livestock and ambient mobs routinely consume a large share of server MSP
   - Entities tracked by a **Sable** sub-level or residing in a Sable plot grid (soft optional bridge when Sable `2.0.x` is installed).
 - **Safe Hook Boundary**: Wraps `LivingEntity.aiStep()` inside `LivingEntity.tick()` via MixinExtras `@WrapWithCondition` so `Entity.baseTick()` (fire, drowning, void, fluids, portals), status effects, equipment tracking, and `Mob.checkDespawn()` still execute every tick.
 
-### 2. Client (Iris-Optional): Shadow-Pass Cosmetic & Entity Culling
+### 2. Server (Experimental, Default-Off): Lock-Free Async Snapshot Entity Separation (`LivingEntity.pushEntities`)
+Replaces synchronous `LivingEntity.pushEntities()` entity-section scans on clustered mobs with a **lock-free, 1-tick-delayed "Snapshot → Async Uniform Grid Compute → Next-Tick Main-Thread Apply"** pipeline.
+
+- **Zero Cost When Disabled**: `enable_async_entity_separation = false` by default in `config/ticktrim-common.toml`. While `false`, zero worker threads or snapshot buffers are created and `LivingEntity.pushEntities()` performs only a single volatile boolean check.
+- **Strict Thread Isolation**:
+  - At `LevelTickEvent.Post`, the main server thread copies lightweight primitive arrays (`entityId`, `x/y/z`, AABB bounds, flags) from `entityTickList` into a reusable double-buffered snapshot (`0` per-tick steady-state heap allocations).
+  - A single daemon worker thread (`TickTrim-Separation-Worker`) bins entities into a zero-allocation `2×2×2` Uniform Grid, computes exact vanilla `Entity.push` separation deltas `(dvx, dvz)` and non-passenger cramming counts, and builds an open-addressed `entityId -> index` lookup table off-thread. **The worker thread never touches `Level`, `Entity`, `ChunkMap`, or NeoForge `EventBus`.**
+  - On the next tick (`LevelTickEvent.Pre`), the completed result is promoted without ever blocking the main server thread; if a worker tick is still in flight, entities fall back seamlessly to vanilla `pushEntities()`.
+- **100% Gameplay & Mod Compatibility**:
+  - Automatically detects via `ClassValue` whether an entity class overrides `pushEntities()`, `doPush(Entity)`, or `push(Entity)` (excluding `Warden`, `IronGolem`, `Parrot`, `ArmorStand`, `Bat`, and modded custom-touch entities).
+  - Excludes players, vehicles/passengers, sleeping mobs, custom scoreboard teams, huge hitboxes (`>4 m`), and Sable sub-level entities from async management — while still including them as read-only snapshot obstacles so any mob touching a player/boat/Sable entity falls back to vanilla `pushEntities()` for that tick.
+  - Preserves exact vanilla `maxEntityCramming` damage and composes cleanly with Lithium `0.15.4`'s `unpushable_cramming` mixin.
+
+### 3. Client (Iris-Optional): Shadow-Pass Cosmetic & Entity Culling
 Only loaded on the physical client when **Iris** (`1.8.x`) and `ShadowRenderingState` are present. Checks `ShadowRenderingState.areShadowsCurrentlyBeingRendered()` (`~1 ns` static boolean read) so the **main render pass is 100% untouched**.
 
 1. **Sheep Fur Shadow Cull**: Skips `SheepFurLayer.render(...)` during the shadow pass beyond a configurable camera distance (default `4.0 m`; `0.0` always culls in shadows).
 2. **Tiny Non-Living Entity Shadow Skip**: Skips shadow-pass rendering of `ItemEntity`, `ItemFrame` (including `GlowItemFrame`), `Arrow`, `SpectralArrow`, and `ExperienceOrb` in `EntityRenderDispatcher.shouldRender(...)`.
 3. **Distant Passive-Mob Shadow Cutoff**: Skips shadow-pass rendering for passive animals (`Animal`, `WaterAnimal`, `AmbientCreature`, excluding ridden mounts) beyond a configurable radius (default `32.0 m`; `0.0` disables).
 
-### 3. Client: Particle Light-Color Per-Tick Cache
+### 4. Client: Particle Light-Color Per-Tick Cache
 Caches `Particle.getLightColor(float)` and `TerrainParticle.getLightColor(float)` per `(client gameTime, packed BlockPos)` with zero `BlockPos` allocations (`BlockPos.asLong(Mth.floor(x), Mth.floor(y), Mth.floor(z))`).
 
 - Eliminates redundant intra-tick block-light (and mod sub-level light) queries across multiple rendered frames per tick with zero intra-tick visual loss.
@@ -41,34 +54,31 @@ Caches `Particle.getLightColor(float)` and `TerrainParticle.getLightColor(float)
 
 ---
 
-## Verification Summary (`v0.1.0`)
+## Verification Summary (`v0.2.0`)
 
-### Isolated Dedicated Server A/B (JDK `25.0.2`, NeoForge `21.1.268`, 402-animal + active Sable sub-level world, on top of Lithium `0.15.4` + Sable & Butchercraft Optimizer `1.0.0`)
-| Metric | Control (no TickTrim) | With TickTrim `0.1.0` | Delta |
-|---|---:|---:|---:|
-| **1m MSPT Median** | `8.3 ms` | **`7.1 ms`** | **`-14.5%` (`-1.2 ms`)** |
-| **1m MSPT P95** | `12.1 ms` | **`10.8 ms`** | **`-10.7%` (`-1.3 ms`)** |
-| **10s MSPT P95** | `9.3 ms` | **`8.0 ms`** | **`-14.0%`** |
-| **DAB Skip Rate (30 s window)** | — | **`66.3%`** (`181,600` skips / `90,800` runs / `1,362` excluded) | Exact `2:1` tier-2 stagger |
-| **Errors / Warnings** | `0` | **`0`** | Clean exit |
+### Controlled Dedicated-Server A/B (JDK `25.0.2`, NeoForge `21.1.268`, 60 s JIT warm-up + 65 s steady-state 1m Spark window, 402-animal + active Sable sub-level world, on top of Lithium `0.15.4` + Sable & Butchercraft Optimizer `1.0.0`)
 
-### Compatibility & Unit Tests
-- **Vanilla NeoForge `21.1.268` Smoke Test**: Verified clean startup with zero optional mods (`irisShadowMixins=false`, `sableBridge=false`), clean TOML generation, and falling-mob exclusion.
-- **Modded Stack Smoke Test**: Verified clean startup alongside `Lithium 0.15.4`, `Sable 2.0.7` (+ Rapier), `Create 6.0.10`, `Create Aeronautics 1.3.3`, `Butchercraft 2.6.5`, and `Sable & Butchercraft Optimizer 1.0.0` with zero Mixin conflicts.
-- **Client Mixin Audit**: Verified target descriptors and zero conflicts against `Sodium 0.8.15`, `Iris 1.8.14-beta.1`, `ImmediatelyFast 1.6.15`, `EntityCulling 1.12.3`, and `Sable 2.0.7`.
-- **Unit Tests**: `8/8` JUnit 5 tests passing (DAB distance tiering, even/odd parity balance & uniform tick distribution, shadow cutoff boundaries, particle light cache hit/invalidation).
+| Scenario | 1m MSPT Median | 1m MSPT P95 | 10s MSPT Median / P95 | Async Worker / Main Snap | Errors |
+|---|---:|---:|---:|---:|---:|
+| **Near-Base Control** (`DAB=off`, `AsyncSep=off`) | `14.8 ms` | `19.5 ms` | `14.7 / 19.7 ms` | — | `0` |
+| **Near-Base + Async Sep** (`DAB=off`, `AsyncSep=on`) | **`11.8 ms` (`-3.0 ms` / `-20.3%`)** | `20.0 ms` | **`11.5 / 19.6 ms` (`-3.2 ms`)** | `248.6 µs` worker / `0` missed | `0` |
+| **`v0.1.0` Parity Control** (`DAB=on`, `AsyncSep=off`) | `7.7 ms` | `13.5 ms` | `7.6 / 13.0 ms` | `0.0 µs` (zero worker) | `0` |
+| **`v0.2.0` Combined** (`DAB=on`, `AsyncSep=on`) | **`6.4 ms` (`-1.3 ms` / `-16.9%` vs v0.1.0)** | **`10.0 ms` (`-3.5 ms` / `-25.9%`)** | **`6.3 / 7.3 ms` (`-5.7 ms` P95)** | `225.1 µs` worker / `0` missed | `0` |
 
-*Full-pack in-game A/B Spark captures (server + client FPS/shadow pass) will be added to this README once recorded on the target client GPU.*
+- **Total combined server MSPT reduction** across DAB + Async Entity Separation: **`14.8 ms → 6.4 ms` (`-56.8%` median)**, P95 **`19.5 ms → 10.0 ms` (`-48.7%`)** with **`0` missed worker ticks (`notReady=0`)** across `2,681` consecutive ticks and **`0` errors**.
+- **Unit Tests**: `14/14` JUnit 5 tests passing (DAB tiering & even/odd parity balance, shadow cutoff boundaries, particle light cache hit/invalidation, exact `1e-12` brute-force vanilla push parity across 250 clustered mobs, multi-cell deduplication, non-managed obstacle fallback, cramming counts, `ClassValue` override detection, and 300-tick async double-buffer stress test).
+- **Compatibility Smoke Tests**: Verified clean boot and zero Mixin conflicts on Vanilla NeoForge `21.1.268` and alongside `Lithium 0.15.4`, `Sable 2.0.7` (+ Rapier), `Create 6.0.10`, `Create Aeronautics 1.3.3`, `Butchercraft 2.6.5`, and `Sable & Butchercraft Optimizer 1.0.0`; client mixin descriptors audited against `Sodium 0.8.15`, `Iris 1.8.14-beta.1`, `ImmediatelyFast 1.6.15`, `EntityCulling 1.12.3`, and `Sable 2.0.7`.
 
 ---
 
 ## Installation
 
 1. Install **NeoForge `21.1.0+`** (built and tested against `21.1.268`) for **Minecraft `1.21.1`** (Java 21+).
-2. Drop `ticktrim-1.21.1-0.1.0.jar` into your `mods/` folder.
+2. Drop `ticktrim-1.21.1-0.2.0.jar` into your `mods/` folder.
    - Safe on **dedicated servers** (client mixins and client configs are never loaded on `DEDICATED_SERVER`).
    - Safe on **singleplayer / clients** (works with or without Iris / shaders).
    - Safe to add or remove from existing worlds at any time (zero custom NBT, chunks, or `level.dat` changes).
+3. To evaluate Phase 2 async entity separation, set `enable_async_entity_separation = true` in `config/ticktrim-common.toml` (hot-reloads automatically; default `false` until soak-verified on your specific modpack).
 
 ---
 
@@ -85,6 +95,9 @@ dab_tier2_interval = 3             # >tier2 runs 1 of every 3 ticks
 dab_throttle_distant_hostiles = false
 dab_throttle_distant_villagers = false
 dab_exclude_sable_sublevels = true
+
+[async_separation]
+enable_async_entity_separation = false  # Opt-in experimental lock-free Uniform Grid pushEntities
 
 [diagnostics]
 debug_log = false
@@ -107,7 +120,7 @@ enable_particle_light_cache = true
 
 ## Commands
 
-- `/ticktrim status` *(OP level 2)* — Displays active DAB config, Sable bridge status, live DAB skip/run/excluded counters, and (on integrated servers) local client shadow-cull and particle light-cache stats.
+- `/ticktrim status` *(OP level 2)* — Displays active DAB config, Sable bridge status, live DAB counters, Async Separation stats (`applied`, `fallback`, `notReady`, `avgSnap`, `avgWorker`), and (on integrated servers) local client shadow-cull and particle light-cache stats.
 - `/ticktrim reset` *(OP level 2)* — Resets diagnostic counters.
 - `/ticktrim-client status` / `/ticktrim-client reset` *(client-only)* — Inspect or reset local client shadow-cull and particle-cache counters even when connected to a remote dedicated server.
 
@@ -121,12 +134,7 @@ Requires **JDK 21**:
 ./gradlew build
 ```
 
-Output JAR: `build/libs/ticktrim-1.21.1-0.1.0.jar`
-
----
-
-## Roadmap
-- **`v0.2.0` (Planned / Experimental)**: Async snapshot-based entity separation (`LivingEntity.pushEntities`) behind a default-off config gate, subject to full soak testing and net MSPT ROI verification (`≥ 1.0 ms` over `v0.1.0`).
+Output JAR: `build/libs/ticktrim-1.21.1-0.2.0.jar`
 
 ---
 
