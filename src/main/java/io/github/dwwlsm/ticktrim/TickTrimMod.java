@@ -19,7 +19,7 @@ import org.slf4j.LoggerFactory;
 @Mod(TickTrimMod.MOD_ID)
 public final class TickTrimMod {
     public static final String MOD_ID = "ticktrim";
-    public static final String VERSION = "0.2.0";
+    public static final String VERSION = "0.2.1";
     public static final Logger LOGGER = LoggerFactory.getLogger("TickTrim");
 
     public TickTrimMod(IEventBus modEventBus, ModContainer modContainer) {

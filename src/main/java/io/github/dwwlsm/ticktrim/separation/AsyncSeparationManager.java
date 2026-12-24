@@ -37,6 +37,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class AsyncSeparationManager {
     private static final double MAX_MANAGED_HITBOX_EXTENT = 4.0D;
     private static final int MIN_MANAGED_FOR_ASYNC = 8;
+    private static final long DEBUG_FALLBACK_LOG_INTERVAL_TICKS = 600L;
 
     /**
      * Caches whether a LivingEntity subclass inherits vanilla {@code LivingEntity.pushEntities()},
@@ -70,6 +71,9 @@ public final class AsyncSeparationManager {
 
     public static void onLevelTickPre(LevelTickEvent.Pre event) {
         if (!TickTrimConfig.enableAsyncEntitySeparation()) {
+            if (!DIMENSIONS.isEmpty()) {
+                DIMENSIONS.clear();
+            }
             return;
         }
         if (!(event.getLevel() instanceof ServerLevel level)) {
@@ -81,6 +85,26 @@ public final class AsyncSeparationManager {
         }
 
         state.maxEntityCramming = level.getGameRules().getInt(GameRules.RULE_MAX_ENTITY_CRAMMING);
+
+        if (TickTrimConfig.debugLog()) {
+            long now = level.getGameTime();
+            if (state.lastDebugLogTick == Long.MIN_VALUE) {
+                state.lastDebugLogTick = now;
+            } else if ((now - state.lastDebugLogTick) >= DEBUG_FALLBACK_LOG_INTERVAL_TICKS) {
+                if (state.debugFallbackMissing > 0L || state.debugFallbackObstacle > 0L) {
+                    TickTrimMod.LOGGER.info(
+                            "[TickTrim] Async separation fallbacks in {} over last {}t: missingFromSnap={}, obstacleOrSpecial={}",
+                            level.dimension().location(),
+                            now - state.lastDebugLogTick,
+                            state.debugFallbackMissing,
+                            state.debugFallbackObstacle
+                    );
+                    state.debugFallbackMissing = 0L;
+                    state.debugFallbackObstacle = 0L;
+                }
+                state.lastDebugLogTick = now;
+            }
+        }
 
         if (state.inFlightSlot >= 0) {
             if (!state.jobRunning.get()) {
@@ -106,6 +130,9 @@ public final class AsyncSeparationManager {
 
     public static void onLevelTickPost(LevelTickEvent.Post event) {
         if (!TickTrimConfig.enableAsyncEntitySeparation()) {
+            if (!DIMENSIONS.isEmpty()) {
+                DIMENSIONS.clear();
+            }
             return;
         }
         if (!(event.getLevel() instanceof ServerLevel level)) {
@@ -206,8 +233,18 @@ public final class AsyncSeparationManager {
         }
 
         int idx = result.findIndex(entity.getId());
-        if (idx < 0 || result.fallbackToVanilla[idx]) {
+        if (idx < 0) {
             TickTrimStats.recordAsyncSepVanillaFallback();
+            if (TickTrimConfig.debugLog()) {
+                state.debugFallbackMissing++;
+            }
+            return false;
+        }
+        if (result.fallbackToVanilla[idx]) {
+            TickTrimStats.recordAsyncSepVanillaFallback();
+            if (TickTrimConfig.debugLog()) {
+                state.debugFallbackObstacle++;
+            }
             return false;
         }
 
@@ -326,5 +363,8 @@ public final class AsyncSeparationManager {
         long lastSubmittedTick = Long.MIN_VALUE;
         int maxEntityCramming = 24;
         SeparationResult activeResult;
+        long lastDebugLogTick = Long.MIN_VALUE;
+        long debugFallbackMissing = 0L;
+        long debugFallbackObstacle = 0L;
     }
 }

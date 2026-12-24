@@ -91,7 +91,9 @@ public final class TickTrimCommand {
         long furCulls = TickTrimClientStats.sheepFurShadowCulls();
         long tinyCulls = TickTrimClientStats.tinyEntityShadowCulls();
         long passiveCulls = TickTrimClientStats.passiveMobShadowCulls();
-        long hits = TickTrimClientStats.particleLightHits();
+        long l1Hits = TickTrimClientStats.particleLightL1Hits();
+        long l2Hits = TickTrimClientStats.particleLightL2Hits();
+        long hits = l1Hits + l2Hits;
         long misses = TickTrimClientStats.particleLightMisses();
         long lightTotal = hits + misses;
         double hitPct = lightTotal > 0 ? (100.0 * hits) / lightTotal : 0.0;
@@ -99,7 +101,7 @@ public final class TickTrimCommand {
         return String.format(
                 Locale.ROOT,
                 "  Client Iris Shadow Cull: mixins=%s enabled=%s | fur=%d (>%.1fm), tiny=%d, passive=%d (>%.0fm)\n"
-                        + "  Client Particle Light Cache: enabled=%s | hits=%d (%.1f%%), misses=%d",
+                        + "  Client Particle Light Cache: enabled=%s ttl=%dt | hits=%d (%.1f%%: L1=%d, L2=%d), misses=%d",
                 TickTrimMixinPlugin.isIrisShadowMixinsActive(),
                 TickTrimClientConfig.enableIrisShadowCulling(),
                 furCulls,
@@ -108,8 +110,11 @@ public final class TickTrimCommand {
                 passiveCulls,
                 TickTrimClientConfig.passiveMobShadowCutoffDistance(),
                 TickTrimClientConfig.enableParticleLightCache(),
+                TickTrimClientConfig.particleLightCacheTtlTicks(),
                 hits,
                 hitPct,
+                l1Hits,
+                l2Hits,
                 misses
         );
     }

@@ -11,6 +11,7 @@ public final class TickTrimClientConfig {
     private static final ModConfigSpec.BooleanValue CULL_TINY_ENTITIES_IN_SHADOWS;
     private static final ModConfigSpec.DoubleValue PASSIVE_MOB_SHADOW_CUTOFF_DISTANCE;
     private static final ModConfigSpec.BooleanValue ENABLE_PARTICLE_LIGHT_CACHE;
+    private static final ModConfigSpec.IntValue PARTICLE_LIGHT_CACHE_TTL_TICKS;
 
     // Hot-path volatile cache (avoids NightConfig lookups per entity/particle render)
     private static volatile boolean enableIrisShadowCulling = true;
@@ -21,6 +22,7 @@ public final class TickTrimClientConfig {
     private static volatile double passiveMobShadowCutoffDistance = 32.0;
     private static volatile double passiveMobShadowCutoffDistanceSq = 32.0 * 32.0;
     private static volatile boolean enableParticleLightCache = true;
+    private static volatile int particleLightCacheTtlTicks = 4;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -50,12 +52,16 @@ public final class TickTrimClientConfig {
 
         builder.pop();
 
-        builder.comment("Feature 3: Particle Light-Color Per-Tick Cache")
+        builder.comment("Feature 3: Two-Level Multi-Tick Particle Light-Color Cache")
                 .push("particle_light_cache");
 
         ENABLE_PARTICLE_LIGHT_CACHE = builder
-                .comment("Cache Particle.getLightColor(partialTick) per (client gameTime, packed block position) to eliminate redundant intra-tick light queries.")
+                .comment("Cache Particle.getLightColor(partialTick) per packed block position using a per-particle L1 cache and shared bounded L2 block cache.")
                 .define("enable_particle_light_cache", true);
+
+        PARTICLE_LIGHT_CACHE_TTL_TICKS = builder
+                .comment("Maximum lifetime in client game ticks before a cached block-position light value refreshes (4 ticks = 200 ms; moving across blocks always refreshes immediately).")
+                .defineInRange("particle_light_cache_ttl_ticks", 4, 1, 20);
 
         builder.pop();
 
@@ -76,6 +82,7 @@ public final class TickTrimClientConfig {
         passiveMobShadowCutoffDistance = mobDist;
         passiveMobShadowCutoffDistanceSq = mobDist * mobDist;
         enableParticleLightCache = ENABLE_PARTICLE_LIGHT_CACHE.get();
+        particleLightCacheTtlTicks = PARTICLE_LIGHT_CACHE_TTL_TICKS.get();
     }
 
     public static boolean enableIrisShadowCulling() {
@@ -108,5 +115,9 @@ public final class TickTrimClientConfig {
 
     public static boolean enableParticleLightCache() {
         return enableParticleLightCache;
+    }
+
+    public static int particleLightCacheTtlTicks() {
+        return particleLightCacheTtlTicks;
     }
 }

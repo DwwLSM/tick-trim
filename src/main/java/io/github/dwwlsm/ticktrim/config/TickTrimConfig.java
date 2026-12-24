@@ -27,7 +27,7 @@ public final class TickTrimConfig {
     private static volatile boolean throttleDistantHostiles = false;
     private static volatile boolean throttleDistantVillagers = false;
     private static volatile boolean excludeSableSublevels = true;
-    private static volatile boolean enableAsyncEntitySeparation = false;
+    private static volatile boolean enableAsyncEntitySeparation = true;
     private static volatile boolean debugLog = false;
 
     static {
@@ -70,16 +70,17 @@ public final class TickTrimConfig {
 
         builder.pop();
 
-        builder.comment("Feature 4 (Phase 2 Experimental): Lock-Free Async Snapshot Entity Separation (LivingEntity.pushEntities)")
+        builder.comment("Feature 4: Lock-Free Async Snapshot Entity Separation (LivingEntity.pushEntities)")
                 .push("async_separation");
 
         ENABLE_ASYNC_ENTITY_SEPARATION = builder
-                .comment("Enable 1-tick-delayed off-thread Uniform Grid entity separation for pushable mobs (default false until soak-verified on your pack). When false, zero worker threads or snapshot buffers are created.")
-                .define("enable_async_entity_separation", false);
+                .comment("Enable 1-tick-delayed off-thread Uniform Grid entity separation for pushable mobs (default true; set to false to fall back to vanilla pushEntities). When false, zero worker threads or snapshot buffers are used.")
+                .define("enable_async_entity_separation", true);
 
         builder.pop();
 
-        builder.push("diagnostics");
+        builder.comment("Diagnostic and debug logging options")
+                .push("diagnostics");
         DEBUG_LOG = builder
                 .comment("Enable verbose diagnostic logging for config reloads and optional compat bridges.")
                 .define("debug_log", false);

@@ -3,13 +3,14 @@ package io.github.dwwlsm.ticktrim.diagnostics;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Thread-safe client-side diagnostic counters (pure Java — safe to reference from shared commands).
+ * Thread-safe client-side diagnostic counters (pure Java - safe to reference from shared commands).
  */
 public final class TickTrimClientStats {
     private static final AtomicLong SHEEP_FUR_SHADOW_CULLS = new AtomicLong();
     private static final AtomicLong TINY_ENTITY_SHADOW_CULLS = new AtomicLong();
     private static final AtomicLong PASSIVE_MOB_SHADOW_CULLS = new AtomicLong();
-    private static final AtomicLong PARTICLE_LIGHT_HITS = new AtomicLong();
+    private static final AtomicLong PARTICLE_LIGHT_L1_HITS = new AtomicLong();
+    private static final AtomicLong PARTICLE_LIGHT_L2_HITS = new AtomicLong();
     private static final AtomicLong PARTICLE_LIGHT_MISSES = new AtomicLong();
 
     private TickTrimClientStats() {
@@ -28,7 +29,15 @@ public final class TickTrimClientStats {
     }
 
     public static void recordParticleLightHit() {
-        PARTICLE_LIGHT_HITS.incrementAndGet();
+        PARTICLE_LIGHT_L1_HITS.incrementAndGet();
+    }
+
+    public static void recordParticleLightL1Hit() {
+        PARTICLE_LIGHT_L1_HITS.incrementAndGet();
+    }
+
+    public static void recordParticleLightL2Hit() {
+        PARTICLE_LIGHT_L2_HITS.incrementAndGet();
     }
 
     public static void recordParticleLightMiss() {
@@ -47,8 +56,16 @@ public final class TickTrimClientStats {
         return PASSIVE_MOB_SHADOW_CULLS.get();
     }
 
+    public static long particleLightL1Hits() {
+        return PARTICLE_LIGHT_L1_HITS.get();
+    }
+
+    public static long particleLightL2Hits() {
+        return PARTICLE_LIGHT_L2_HITS.get();
+    }
+
     public static long particleLightHits() {
-        return PARTICLE_LIGHT_HITS.get();
+        return PARTICLE_LIGHT_L1_HITS.get() + PARTICLE_LIGHT_L2_HITS.get();
     }
 
     public static long particleLightMisses() {
@@ -59,7 +76,8 @@ public final class TickTrimClientStats {
         SHEEP_FUR_SHADOW_CULLS.set(0);
         TINY_ENTITY_SHADOW_CULLS.set(0);
         PASSIVE_MOB_SHADOW_CULLS.set(0);
-        PARTICLE_LIGHT_HITS.set(0);
+        PARTICLE_LIGHT_L1_HITS.set(0);
+        PARTICLE_LIGHT_L2_HITS.set(0);
         PARTICLE_LIGHT_MISSES.set(0);
     }
 }
